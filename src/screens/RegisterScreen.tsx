@@ -10,6 +10,7 @@ import {
   Platform,
   ScrollView,
 } from "react-native";
+import { AlertCircle } from "lucide-react-native";
 import { useAuthStore } from "../stores/authStore";
 import { signInWithGoogleProxy } from "../utils/googleAuth";
 
@@ -17,9 +18,17 @@ export default function RegisterScreen({ navigation }: any) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [validationError, setValidationError] = useState("");
   const { register, loginWithGoogle, loading, error, clearError } =
     useAuthStore();
-  const [localError, setLocalError] = useState("");
+
+  const isValidEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+  const isFormValid = 
+    email.trim().length > 0 && 
+    password.length >= 6 && 
+    confirm.length > 0 && 
+    password === confirm &&
+    isValidEmail(email);
 
   const handleGoogleSignIn = async () => {
     try {
@@ -33,17 +42,25 @@ export default function RegisterScreen({ navigation }: any) {
   };
 
   const handleRegister = async () => {
-    setLocalError("");
-    if (!email.trim() || !password) {
-      setLocalError("Please fill all fields.");
+    setValidationError("");
+    if (!email.trim()) {
+      setValidationError("Please enter your email address");
+      return;
+    }
+    if (!isValidEmail(email)) {
+      setValidationError("Please enter a valid email address");
       return;
     }
     if (password.length < 6) {
-      setLocalError("Password must be at least 6 characters.");
+      setValidationError("Password must be at least 6 characters");
+      return;
+    }
+    if (!confirm) {
+      setValidationError("Please confirm your password");
       return;
     }
     if (password !== confirm) {
-      setLocalError("Passwords don't match.");
+      setValidationError("Passwords don't match");
       return;
     }
     try {
@@ -51,7 +68,25 @@ export default function RegisterScreen({ navigation }: any) {
     } catch {}
   };
 
-  const displayError = localError || error;
+  const handleEmailChange = (t: string) => {
+    clearError();
+    setValidationError("");
+    setEmail(t);
+  };
+
+  const handlePasswordChange = (t: string) => {
+    clearError();
+    setValidationError("");
+    setPassword(t);
+  };
+
+  const handleConfirmChange = (t: string) => {
+    clearError();
+    setValidationError("");
+    setConfirm(t);
+  };
+
+  const displayError = validationError || error;
 
   return (
     <KeyboardAvoidingView
@@ -73,6 +108,7 @@ export default function RegisterScreen({ navigation }: any) {
         <View style={styles.formCard}>
           {displayError && (
             <View style={styles.errorBox}>
+              <AlertCircle size={16} color="#F87171" style={{ marginRight: 8 }} />
               <Text style={styles.errorText}>{displayError}</Text>
             </View>
           )}
@@ -85,11 +121,7 @@ export default function RegisterScreen({ navigation }: any) {
             autoCapitalize="none"
             keyboardType="email-address"
             value={email}
-            onChangeText={(t) => {
-              clearError();
-              setLocalError("");
-              setEmail(t);
-            }}
+            onChangeText={handleEmailChange}
           />
 
           <Text style={styles.label}>PASSWORD</Text>
@@ -99,11 +131,7 @@ export default function RegisterScreen({ navigation }: any) {
             placeholderTextColor="#475569"
             secureTextEntry
             value={password}
-            onChangeText={(t) => {
-              clearError();
-              setLocalError("");
-              setPassword(t);
-            }}
+            onChangeText={handlePasswordChange}
           />
 
           <Text style={styles.label}>CONFIRM PASSWORD</Text>
@@ -113,16 +141,16 @@ export default function RegisterScreen({ navigation }: any) {
             placeholderTextColor="#475569"
             secureTextEntry
             value={confirm}
-            onChangeText={(t) => {
-              setLocalError("");
-              setConfirm(t);
-            }}
+            onChangeText={handleConfirmChange}
           />
 
           <TouchableOpacity
-            style={[styles.primaryBtn, loading && { opacity: 0.7 }]}
+            style={[
+              styles.primaryBtn,
+              (!isFormValid || loading) && styles.primaryBtnDisabled,
+            ]}
             onPress={handleRegister}
-            disabled={loading}
+            disabled={!isFormValid || loading}
             activeOpacity={0.8}
           >
             {loading ? (
@@ -152,7 +180,7 @@ export default function RegisterScreen({ navigation }: any) {
             style={styles.testBtn}
             onPress={() => {
               clearError();
-              setLocalError("");
+              setValidationError("");
               setEmail("test@fincap.com");
               setPassword("test123456");
               setConfirm("test123456");
@@ -194,14 +222,16 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   errorBox: {
-    backgroundColor: "#120E10",
-    borderLeftWidth: 2,
+    backgroundColor: "rgba(239, 68, 68, 0.08)",
+    borderLeftWidth: 3,
     borderLeftColor: "#EF4444",
-    borderRadius: 8,
+    borderRadius: 10,
     padding: 12,
     marginBottom: 16,
+    flexDirection: "row",
+    alignItems: "flex-start",
   },
-  errorText: { color: "#F87171", fontSize: 13, lineHeight: 18 },
+  errorText: { color: "#F87171", fontSize: 13, lineHeight: 18, flex: 1 },
   label: {
     fontSize: 11,
     fontWeight: "700",
@@ -225,6 +255,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
     marginTop: 24,
+  },
+  primaryBtnDisabled: {
+    backgroundColor: "#2A4A7F",
+    opacity: 0.6,
   },
   primaryBtnText: { color: "#fff", fontSize: 15, fontWeight: "700" },
   dividerRow: {

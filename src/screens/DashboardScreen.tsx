@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import {
   View,
   Text,
@@ -17,11 +17,18 @@ import {
   BarChart3,
   Wallet,
   Plus,
+  Repeat2,
 } from "lucide-react-native";
 import { useExpenseStore } from "../stores/expenseStore";
 import { useLimitsStore } from "../stores/limitsStore";
+import { useAuthStore } from "../stores/authStore";
+import { useRecurringStore } from "../stores/recurringStore";
+import { useQuickExpenseStore } from "../stores/quickExpenseStore";
 import { getSpendingSummary } from "../utils/limitChecker";
+import { calculateInsights } from "../utils/insightEngine";
 import ProgressBar from "../components/ProgressBar";
+import InsightCards from "../components/InsightCards";
+import QuickAddPanel from "../components/QuickAddPanel";
 import { Expense } from "../utils/types";
 
 function formatDate(ts: number) {
@@ -48,7 +55,29 @@ const categoryMeta: Record<
 export default function DashboardScreen() {
   const { expenses, loading: expLoading } = useExpenseStore();
   const { limits, loading: limLoading } = useLimitsStore();
+  const user = useAuthStore((s) => s.user);
+  const { subscribe: subRecurring, processRecurring } = useRecurringStore();
+  const { subscribe: subQuick } = useQuickExpenseStore();
   const navigation = useNavigation<any>();
+
+  // Subscribe to recurring + quick expense collections
+  useEffect(() => {
+    if (!user) return;
+    const unsubRecurring = subRecurring(user.uid);
+    const unsubQuick = subQuick(user.uid);
+    return () => {
+      unsubRecurring();
+      unsubQuick();
+    };
+  }, [user?.uid]);
+
+  // Auto-process recurring expenses once on mount
+  useEffect(() => {
+    if (!user) return;
+    processRecurring(user.uid).catch((e) =>
+      console.error("processRecurring error:", e.message),
+    );
+  }, [user?.uid]);
 
   if (expLoading || limLoading) {
     return (
@@ -61,6 +90,8 @@ export default function DashboardScreen() {
   const { dailySpent, weeklySpent, monthlySpent } =
     getSpendingSummary(expenses);
 
+  const insights = calculateInsights(expenses, limits);
+
   const renderExpense = ({ item }: { item: Expense }) => {
     const meta = categoryMeta[item.category] || categoryMeta.Other;
     const CatIcon = meta.icon;
@@ -70,7 +101,20 @@ export default function DashboardScreen() {
           <CatIcon size={18} color={meta.color} strokeWidth={1.5} />
         </View>
         <View style={styles.expenseInfo}>
-          <Text style={styles.expenseCategory}>{item.category}</Text>
+          <View style={styles.expenseTopRow}>
+            <Text style={styles.expenseCategory}>{item.category}</Text>
+            {item.isRecurring && (
+              <View style={styles.recurringBadge}>
+                <Repeat2 size={10} color="#7BA3CF" strokeWidth={2} />
+                <Text style={styles.recurringLabel}>Auto</Text>
+              </View>
+            )}
+            {item.isQuick && (
+              <View style={styles.quickBadge}>
+                <Text style={styles.quickLabel}>Quick</Text>
+              </View>
+            )}
+          </View>
           {item.note ? (
             <Text style={styles.expenseNote} numberOfLines={1}>
               {item.note}
@@ -104,6 +148,9 @@ export default function DashboardScreen() {
           </View>
         ))}
       </View>
+
+      {/* Insight Cards */}
+      {insights.length > 0 && <InsightCards insights={insights} />}
 
       {/* Progress Section */}
       {(limits.dailyLimit !== null ||
@@ -143,6 +190,9 @@ export default function DashboardScreen() {
             </Text>
           </View>
         )}
+
+      {/* Quick Add Section */}
+      <QuickAddPanel />
 
       <Text style={styles.sectionLabel}>Recent Transactions</Text>
     </View>
@@ -198,11 +248,9 @@ const styles = StyleSheet.create({
   cardsRow: { flexDirection: "row", gap: 8, marginBottom: 16 },
   card: {
     flex: 1,
-    backgroundColor: "#0D1118",
+    backgroundColor: "#12151C",
     padding: 16,
     borderRadius: 14,
-    borderWidth: 0,
-    borderColor: "#151C28",
   },
   cardLabel: {
     fontSize: 11,
@@ -229,13 +277,11 @@ const styles = StyleSheet.create({
   },
 
   noLimitsCard: {
-    backgroundColor: "#0C1019",
+    backgroundColor: "#12151C",
     padding: 20,
     borderRadius: 14,
     marginBottom: 16,
     alignItems: "center",
-    borderWidth: 0.5,
-    borderColor: "#151C28",
   },
   noLimitsText: {
     fontSize: 13,
@@ -264,6 +310,24 @@ const styles = StyleSheet.create({
   },
   expenseInfo: { flex: 1, marginLeft: 12 },
   expenseCategory: { fontSize: 14, fontWeight: "600", color: "#E2E8F0" },
+  expenseTopRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  recurringBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: "#121A24",
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 5,
+  },
+  recurringLabel: { fontSize: 9, color: "#7BA3CF", fontWeight: "600" },
+  quickBadge: {
+    backgroundColor: "#111E17",
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 5,
+  },
+  quickLabel: { fontSize: 9, color: "#5CB88A", fontWeight: "600" },
   expenseNote: { fontSize: 12, color: "#4B5563", marginTop: 1 },
   expenseDate: { fontSize: 11, color: "#374151", marginTop: 2 },
   expenseAmount: { fontSize: 15, fontWeight: "700", color: "#D97756" },

@@ -1,10 +1,12 @@
 import React from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
-import { Mail, Lock, Fingerprint, LogOut } from "lucide-react-native";
+import { Mail, Lock, Fingerprint, LogOut, Repeat2, ChevronRight, Zap } from "lucide-react-native";
 import { useAuthStore } from "../stores/authStore";
+import { useNavigation } from "@react-navigation/native";
 
 export default function ProfileScreen() {
   const { user, logout } = useAuthStore();
+  const navigation = useNavigation<any>();
   const initial = user?.email?.charAt(0).toUpperCase() || "U";
   const email = user?.email || "";
 
@@ -49,19 +51,43 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        <View style={styles.infoCard}>
+
+
+        {/* Recurring Expenses */}
+        <TouchableOpacity
+          style={styles.infoCard}
+          onPress={() => navigation.navigate("RecurringExpenses")}
+          activeOpacity={0.75}
+        >
           <View style={styles.infoRow}>
-            <View style={[styles.iconCircle, { backgroundColor: "#111E17" }]}>
-              <Fingerprint size={16} color="#5CB88A" strokeWidth={1.5} />
+            <View style={[styles.iconCircle, { backgroundColor: "#121A24" }]}>
+              <Repeat2 size={16} color="#7BA3CF" strokeWidth={1.5} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.infoLabel}>User ID</Text>
-              <Text style={styles.infoValue} numberOfLines={1}>
-                {user?.uid}
-              </Text>
+              <Text style={styles.infoLabel}>MANAGE</Text>
+              <Text style={styles.infoValue}>Recurring Expenses</Text>
             </View>
+            <ChevronRight size={16} color="#374151" strokeWidth={1.5} />
           </View>
-        </View>
+        </TouchableOpacity>
+
+        {/* Quick Buttons */}
+        <TouchableOpacity
+          style={styles.infoCard}
+          onPress={() => navigation.navigate("QuickButtons")}
+          activeOpacity={0.75}
+        >
+          <View style={styles.infoRow}>
+            <View style={[styles.iconCircle, { backgroundColor: "#1A130A" }]}>
+              <Zap size={16} color="#D4A054" strokeWidth={1.5} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.infoLabel}>MANAGE</Text>
+              <Text style={styles.infoValue}>Quick Buttons</Text>
+            </View>
+            <ChevronRight size={16} color="#374151" strokeWidth={1.5} />
+          </View>
+        </TouchableOpacity>
 
         {/* Logout */}
         <TouchableOpacity
@@ -82,7 +108,7 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#060910" },
   hero: {
-    backgroundColor: "#0C1019",
+    backgroundColor: "#12151C",
     paddingTop: 48,
     paddingBottom: 32,
     alignItems: "center",
@@ -106,12 +132,10 @@ const styles = StyleSheet.create({
 
   body: { padding: 20, marginTop: 4 },
   infoCard: {
-    backgroundColor: "#0C1019",
+    backgroundColor: "#12151C",
     borderRadius: 14,
     padding: 16,
     marginBottom: 8,
-    borderWidth: 0.5,
-    borderColor: "#151C28",
   },
   infoRow: { flexDirection: "row", alignItems: "center", gap: 14 },
   iconCircle: {

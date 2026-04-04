@@ -19,12 +19,15 @@ import {
   Package,
   Ban,
   AlertTriangle,
+  CreditCard,
 } from "lucide-react-native";
 import { useAuthStore } from "../stores/authStore";
 import { useExpenseStore } from "../stores/expenseStore";
 import { useLimitsStore } from "../stores/limitsStore";
+import { usePaymentStore } from "../stores/paymentStore";
 import { checkLimits } from "../utils/limitChecker";
 import { CATEGORIES, Category } from "../utils/types";
+import { initiateUPIPayment } from "../services/paymentService";
 
 const categoryMeta: Record<
   string,
@@ -42,6 +45,7 @@ export default function AddExpenseScreen({ navigation }: any) {
   const [category, setCategory] = useState<Category>("Food");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
+  const [payingUPI, setPayingUPI] = useState(false);
   const [showBlock, setShowBlock] = useState(false);
   const [blockMsg, setBlockMsg] = useState<string[]>([]);
   const [showWarning, setShowWarning] = useState(false);
@@ -51,6 +55,7 @@ export default function AddExpenseScreen({ navigation }: any) {
   const expenses = useExpenseStore((s) => s.expenses);
   const addExpense = useExpenseStore((s) => s.addExpense);
   const limits = useLimitsStore((s) => s.limits);
+  const { confirmPayment } = usePaymentStore();
 
   const handleSave = async () => {
     const amt = parseFloat(amount);
@@ -84,6 +89,59 @@ export default function AddExpenseScreen({ navigation }: any) {
       Alert.alert("Error", e.message);
     } finally {
       setSaving(false);
+    }
+  };
+
+  // NEW: Handle UPI payment
+  const handlePayViaUPI = async () => {
+    const amt = parseFloat(amount);
+    if (isNaN(amt) || amt <= 0) {
+      Alert.alert("Invalid amount", "Please enter a valid positive number.");
+      return;
+    }
+    if (!user) return;
+
+    const result = checkLimits(expenses, limits, amt);
+    if (!result.allowed) {
+      setBlockMsg(result.warnings);
+      setShowBlock(true);
+      return;
+    }
+
+    setPayingUPI(true);
+    try {
+      // Initiate UPI payment
+      const paymentResult = await initiateUPIPayment({
+        amount: amt,
+        description: `Expense: ${category}`,
+        userEmail: user.email || "user@fincap.app",
+        userName: user.displayName || "User",
+      });
+
+      if (paymentResult.success && paymentResult.paymentId) {
+        // Log expense as paid via UPI
+        await confirmPayment(user.uid, paymentResult.paymentId, {
+          amount: amt,
+          category,
+          note: note.trim(),
+          createdAt: Date.now(),
+        });
+
+        Alert.alert(
+          "Success",
+          "Payment confirmed! Expense logged automatically.",
+          [{ text: "OK", onPress: () => navigation.goBack() }],
+        );
+      } else {
+        Alert.alert(
+          "Payment Failed",
+          paymentResult.error || "Please try again.",
+        );
+      }
+    } catch (e: any) {
+      Alert.alert("Error", e.message);
+    } finally {
+      setPayingUPI(false);
     }
   };
 
@@ -150,17 +208,30 @@ export default function AddExpenseScreen({ navigation }: any) {
           multiline
         />
 
-        {/* Save Button */}
-        <TouchableOpacity
-          style={[styles.button, saving && { opacity: 0.7 }]}
-          onPress={handleSave}
-          disabled={saving}
-          activeOpacity={0.85}
-        >
-          <Text style={styles.buttonText}>
-            {saving ? "Saving..." : "Add Expense"}
-          </Text>
-        </TouchableOpacity>
+        {/* Dual Buttons: Manual + UPI */}
+        <View style={styles.buttonRow}>
+          <TouchableOpacity
+            style={[styles.button, styles.buttonOutline, saving && { opacity: 0.7 }]}
+            onPress={handleSave}
+            disabled={saving || payingUPI}
+            activeOpacity={0.85}
+          >
+            <Text style={[styles.buttonText, styles.buttonOutlineText]}>
+              {saving ? "Saving..." : "Add Manually"}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.button, payingUPI && { opacity: 0.7 }]}
+            onPress={handlePayViaUPI}
+            disabled={payingUPI || saving}
+            activeOpacity={0.85}
+          >
+            <CreditCard size={16} color="#fff" strokeWidth={2} style={{ marginRight: 6 }} />
+            <Text style={styles.buttonText}>
+              {payingUPI ? "Processing..." : "Pay via UPI"}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </ScrollView>
 
       {/* Block Modal (strictMode) */}
@@ -292,13 +363,29 @@ const styles = StyleSheet.create({
     marginBottom: 28,
   },
 
+  buttonRow: {
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 12,
+  },
   button: {
+    flex: 1,
     backgroundColor: "#4A7FBF",
     padding: 18,
     borderRadius: 14,
     alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
   },
   buttonText: { color: "#fff", fontSize: 15, fontWeight: "700" },
+  buttonOutline: {
+    backgroundColor: "#12151C",
+    borderWidth: 1,
+    borderColor: "#4A7FBF",
+  },
+  buttonOutlineText: {
+    color: "#4A7FBF",
+  },
 
   overlay: {
     flex: 1,

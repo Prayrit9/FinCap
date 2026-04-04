@@ -10,13 +10,18 @@ import {
   Platform,
   ScrollView,
 } from "react-native";
+import { AlertCircle } from "lucide-react-native";
 import { useAuthStore } from "../stores/authStore";
 import { signInWithGoogleProxy } from "../utils/googleAuth";
 
 export default function LoginScreen({ navigation }: any) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [validationError, setValidationError] = useState("");
   const { login, loginWithGoogle, loading, error, clearError } = useAuthStore();
+
+  const isValidEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+  const isFormValid = email.trim().length > 0 && password.length >= 6;
 
   const handleGoogleSignIn = async () => {
     try {
@@ -30,10 +35,34 @@ export default function LoginScreen({ navigation }: any) {
   };
 
   const handleLogin = async () => {
-    if (!email.trim() || !password) return;
+    setValidationError("");
+    if (!email.trim()) {
+      setValidationError("Please enter your email address");
+      return;
+    }
+    if (!isValidEmail(email)) {
+      setValidationError("Please enter a valid email address");
+      return;
+    }
+    if (password.length < 6) {
+      setValidationError("Password must be at least 6 characters");
+      return;
+    }
     try {
       await login(email.trim(), password);
     } catch {}
+  };
+
+  const handleEmailChange = (t: string) => {
+    clearError();
+    setValidationError("");
+    setEmail(t);
+  };
+
+  const handlePasswordChange = (t: string) => {
+    clearError();
+    setValidationError("");
+    setPassword(t);
   };
 
   return (
@@ -54,9 +83,10 @@ export default function LoginScreen({ navigation }: any) {
         </View>
 
         <View style={styles.formCard}>
-          {error && (
+          {(error || validationError) && (
             <View style={styles.errorBox}>
-              <Text style={styles.errorText}>{error}</Text>
+              <AlertCircle size={16} color="#F87171" style={{ marginRight: 8 }} />
+              <Text style={styles.errorText}>{validationError || error}</Text>
             </View>
           )}
 
@@ -68,10 +98,7 @@ export default function LoginScreen({ navigation }: any) {
             autoCapitalize="none"
             keyboardType="email-address"
             value={email}
-            onChangeText={(t) => {
-              clearError();
-              setEmail(t);
-            }}
+            onChangeText={handleEmailChange}
           />
 
           <Text style={styles.label}>PASSWORD</Text>
@@ -81,16 +108,16 @@ export default function LoginScreen({ navigation }: any) {
             placeholderTextColor="#475569"
             secureTextEntry
             value={password}
-            onChangeText={(t) => {
-              clearError();
-              setPassword(t);
-            }}
+            onChangeText={handlePasswordChange}
           />
 
           <TouchableOpacity
-            style={[styles.primaryBtn, loading && { opacity: 0.7 }]}
+            style={[
+              styles.primaryBtn,
+              (!isFormValid || loading) && styles.primaryBtnDisabled,
+            ]}
             onPress={handleLogin}
-            disabled={loading}
+            disabled={!isFormValid || loading}
             activeOpacity={0.8}
           >
             {loading ? (
@@ -160,14 +187,16 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   errorBox: {
-    backgroundColor: "#120E10",
-    borderLeftWidth: 2,
+    backgroundColor: "rgba(239, 68, 68, 0.08)",
+    borderLeftWidth: 3,
     borderLeftColor: "#EF4444",
-    borderRadius: 8,
+    borderRadius: 10,
     padding: 12,
     marginBottom: 16,
+    flexDirection: "row",
+    alignItems: "flex-start",
   },
-  errorText: { color: "#F87171", fontSize: 13, lineHeight: 18 },
+  errorText: { color: "#F87171", fontSize: 13, lineHeight: 18, flex: 1 },
   label: {
     fontSize: 11,
     fontWeight: "700",
@@ -191,6 +220,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
     marginTop: 24,
+  },
+  primaryBtnDisabled: {
+    backgroundColor: "#2A4A7F",
+    opacity: 0.6,
   },
   primaryBtnText: { color: "#fff", fontSize: 15, fontWeight: "700" },
   dividerRow: {

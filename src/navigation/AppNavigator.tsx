@@ -2,26 +2,30 @@ import React from "react";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { View, Text, StyleSheet, Platform } from "react-native";
-import { Home, BarChart3, User } from "lucide-react-native";
+import { Home, BarChart3, User, Sparkles } from "lucide-react-native";
 import DashboardScreen from "../screens/DashboardScreen";
 import AddExpenseScreen from "../screens/AddExpenseScreen";
+import ImportExpensesScreen from "../screens/ImportExpensesScreen";
 import SetLimitsScreen from "../screens/SetLimitsScreen";
 import ProfileScreen from "../screens/ProfileScreen";
+import AIAssistantScreen from "../screens/AIAssistantScreen";
+import RecurringExpensesScreen from "../screens/RecurringExpensesScreen";
+import QuickButtonsScreen from "../screens/QuickButtonsScreen";
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
+const sharedStackOptions = {
+  headerStyle: { backgroundColor: "#060910" },
+  headerTintColor: "#E2E8F0" as const,
+  headerTitleStyle: { fontWeight: "700" as const, fontSize: 17 },
+  headerShadowVisible: false,
+  contentStyle: { backgroundColor: "#060910" },
+};
+
 function DashboardStack() {
   return (
-    <Stack.Navigator
-      screenOptions={{
-        headerStyle: { backgroundColor: "#060910" },
-        headerTintColor: "#E2E8F0",
-        headerTitleStyle: { fontWeight: "700", fontSize: 17 },
-        headerShadowVisible: false,
-        contentStyle: { backgroundColor: "#060910" },
-      }}
-    >
+    <Stack.Navigator screenOptions={sharedStackOptions}>
       <Stack.Screen
         name="DashboardHome"
         component={DashboardScreen}
@@ -39,6 +43,33 @@ function DashboardStack() {
         component={AddExpenseScreen}
         options={{ title: "Add Expense" }}
       />
+      <Stack.Screen
+        name="ImportExpenses"
+        component={ImportExpensesScreen}
+        options={{ headerShown: false }}
+      />
+    </Stack.Navigator>
+  );
+}
+
+function ProfileStack() {
+  return (
+    <Stack.Navigator screenOptions={sharedStackOptions}>
+      <Stack.Screen
+        name="ProfileHome"
+        component={ProfileScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="RecurringExpenses"
+        component={RecurringExpensesScreen}
+        options={{ title: "Recurring Expenses" }}
+      />
+      <Stack.Screen
+        name="QuickButtons"
+        component={QuickButtonsScreen}
+        options={{ title: "Quick Buttons" }}
+      />
     </Stack.Navigator>
   );
 }
@@ -46,6 +77,7 @@ function DashboardStack() {
 const tabIcons: Record<string, React.ComponentType<any>> = {
   Home,
   Limits: BarChart3,
+  AI: Sparkles,
   Profile: User,
 };
 
@@ -96,8 +128,13 @@ export default function AppNavigator() {
         }}
       />
       <Tab.Screen
+        name="AI"
+        component={AIAssistantScreen}
+        options={{ headerShown: false }}
+      />
+      <Tab.Screen
         name="Profile"
-        component={ProfileScreen}
+        component={ProfileStack}
         options={{ headerShown: false }}
       />
     </Tab.Navigator>

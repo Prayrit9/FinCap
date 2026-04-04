@@ -1,0 +1,13 @@
+
+> fincap@1.0.0 start
+> expo start
+
+env: load .env
+env: export EXPO_PUBLIC_GROQ_API_KEY EXPO_PUBLIC_RAZORPAY_KEY_ID
+Starting project at /Users/prayrit/FinCap
+› Port 8081 is running this app in another window
+  /Users/prayrit/FinCap (pid 51933)
+Input is required, but 'npx expo' is in non-interactive mode.
+Required input:
+> Use port 8082 instead?
+› Skipping dev server

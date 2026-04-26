@@ -9,10 +9,10 @@ import {
   Alert,
   ScrollView,
 } from "react-native";
-import { Sun, Calendar, CalendarDays } from "lucide-react-native";
+import { Sun, Calendar, CalendarDays, RotateCcw } from "lucide-react-native";
 import { useAuthStore } from "../stores/authStore";
 import { useLimitsStore } from "../stores/limitsStore";
-import { Limits } from "../utils/types";
+import { Limits, DEFAULT_LIMITS } from "../utils/types";
 
 const limitFields = [
   {
@@ -73,6 +73,9 @@ export default function SetLimitsScreen() {
   const vals = { daily, weekly, monthly };
   const setters = { daily: setDaily, weekly: setWeekly, monthly: setMonthly };
 
+  const hasLimits =
+    daily.trim() !== "" || weekly.trim() !== "" || monthly.trim() !== "" || strict;
+
   const handleSave = async () => {
     if (!user) return;
     setSaving(true);
@@ -90,6 +93,37 @@ export default function SetLimitsScreen() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleResetAll = () => {
+    if (!user) return;
+
+    Alert.alert(
+      "Reset All Limits?",
+      "This will clear all spending limits and disable strict mode.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Reset",
+          style: "destructive",
+          onPress: async () => {
+            setSaving(true);
+            try {
+              await updateLimits(user.uid, DEFAULT_LIMITS);
+              setDaily("");
+              setWeekly("");
+              setMonthly("");
+              setStrict(false);
+              Alert.alert("Reset", "All limits have been cleared.");
+            } catch (e: any) {
+              Alert.alert("Error", e.message);
+            } finally {
+              setSaving(false);
+            }
+          },
+        },
+      ],
+    );
   };
 
   return (
@@ -163,6 +197,18 @@ export default function SetLimitsScreen() {
           {saving ? "Saving..." : "Save Limits"}
         </Text>
       </TouchableOpacity>
+
+      {/* Reset All Limits */}
+      {hasLimits && (
+        <TouchableOpacity
+          style={styles.resetBtn}
+          onPress={handleResetAll}
+          activeOpacity={0.75}
+        >
+          <RotateCcw size={14} color="#F87171" strokeWidth={2} />
+          <Text style={styles.resetText}>Reset All Limits</Text>
+        </TouchableOpacity>
+      )}
     </ScrollView>
   );
 }
@@ -248,4 +294,22 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   buttonText: { color: "#fff", fontSize: 15, fontWeight: "700" },
+
+  resetBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    marginTop: 16,
+    padding: 14,
+    borderRadius: 12,
+    backgroundColor: "#161012",
+    borderWidth: 0.5,
+    borderColor: "#2A1A1E",
+  },
+  resetText: {
+    color: "#F87171",
+    fontSize: 14,
+    fontWeight: "600",
+  },
 });

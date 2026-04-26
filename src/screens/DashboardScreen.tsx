@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -6,6 +6,10 @@ import {
   StyleSheet,
   ActivityIndicator,
   TouchableOpacity,
+  TextInput,
+  Alert,
+  Platform,
+  ToastAndroid,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import {
@@ -18,6 +22,9 @@ import {
   Wallet,
   Plus,
   Repeat2,
+  Search,
+  X,
+  Trash2,
 } from "lucide-react-native";
 import { useExpenseStore } from "../stores/expenseStore";
 import { useLimitsStore } from "../stores/limitsStore";
@@ -41,6 +48,12 @@ function formatDate(ts: number) {
   });
 }
 
+function showToast(msg: string) {
+  if (Platform.OS === "android") {
+    ToastAndroid.show(msg, ToastAndroid.SHORT);
+  }
+}
+
 const categoryMeta: Record<
   string,
   { icon: React.ComponentType<any>; bg: string; color: string }
@@ -53,12 +66,15 @@ const categoryMeta: Record<
 };
 
 export default function DashboardScreen() {
-  const { expenses, loading: expLoading } = useExpenseStore();
+  const { expenses, loading: expLoading, deleteExpense } = useExpenseStore();
   const { limits, loading: limLoading } = useLimitsStore();
   const user = useAuthStore((s) => s.user);
   const { subscribe: subRecurring, processRecurring } = useRecurringStore();
   const { subscribe: subQuick } = useQuickExpenseStore();
   const navigation = useNavigation<any>();
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Subscribe to recurring + quick expense collections
   useEffect(() => {
@@ -79,6 +95,44 @@ export default function DashboardScreen() {
     );
   }, [user?.uid]);
 
+  // ── Search / Filter ─────────────────────────────────────────
+  const filteredExpenses = useMemo(() => {
+    if (!searchQuery.trim()) return expenses;
+    const q = searchQuery.toLowerCase().trim();
+    return expenses.filter(
+      (e) =>
+        e.category.toLowerCase().includes(q) ||
+        (e.note && e.note.toLowerCase().includes(q)),
+    );
+  }, [expenses, searchQuery]);
+
+  // ── Delete single expense ───────────────────────────────────
+  const handleDeleteExpense = (item: Expense) => {
+    if (!user) return;
+    Alert.alert(
+      "Delete Expense",
+      `Remove ₹${item.amount.toFixed(0)} (${item.category})${item.note ? ` — "${item.note}"` : ""}?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            setDeletingId(item.id);
+            try {
+              await deleteExpense(user.uid, item.id);
+              showToast(`✓ ₹${item.amount.toFixed(0)} deleted`);
+            } catch (e: any) {
+              Alert.alert("Error", e.message);
+            } finally {
+              setDeletingId(null);
+            }
+          },
+        },
+      ],
+    );
+  };
+
   if (expLoading || limLoading) {
     return (
       <View style={styles.center}>
@@ -95,8 +149,14 @@ export default function DashboardScreen() {
   const renderExpense = ({ item }: { item: Expense }) => {
     const meta = categoryMeta[item.category] || categoryMeta.Other;
     const CatIcon = meta.icon;
+    const isDeleting = deletingId === item.id;
     return (
-      <View style={styles.expenseRow}>
+      <TouchableOpacity
+        style={[styles.expenseRow, isDeleting && { opacity: 0.5 }]}
+        onLongPress={() => handleDeleteExpense(item)}
+        delayLongPress={500}
+        activeOpacity={0.8}
+      >
         <View style={[styles.emojiCircle, { backgroundColor: meta.bg }]}>
           <CatIcon size={18} color={meta.color} strokeWidth={1.5} />
         </View>
@@ -122,8 +182,12 @@ export default function DashboardScreen() {
           ) : null}
           <Text style={styles.expenseDate}>{formatDate(item.createdAt)}</Text>
         </View>
-        <Text style={styles.expenseAmount}>-₹{item.amount.toFixed(0)}</Text>
-      </View>
+        {isDeleting ? (
+          <ActivityIndicator size="small" color="#F87171" />
+        ) : (
+          <Text style={styles.expenseAmount}>-₹{item.amount.toFixed(0)}</Text>
+        )}
+      </TouchableOpacity>
     );
   };
 
@@ -194,7 +258,42 @@ export default function DashboardScreen() {
       {/* Quick Add Section */}
       <QuickAddPanel />
 
-      <Text style={styles.sectionLabel}>Recent Transactions</Text>
+      {/* Search Bar + Transaction Header */}
+      <View style={styles.searchSection}>
+        <Text style={styles.sectionLabel}>Recent Transactions</Text>
+        <View style={styles.searchBar}>
+          <Search size={14} color="#475569" strokeWidth={2} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search by note or category..."
+            placeholderTextColor="#374151"
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            returnKeyType="search"
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity
+              onPress={() => setSearchQuery("")}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <X size={14} color="#475569" strokeWidth={2} />
+            </TouchableOpacity>
+          )}
+        </View>
+        {searchQuery.trim().length > 0 && (
+          <Text style={styles.filterCount}>
+            {filteredExpenses.length} result{filteredExpenses.length !== 1 ? "s" : ""} found
+          </Text>
+        )}
+      </View>
+
+      {/* Long-press hint */}
+      {expenses.length > 0 && !searchQuery && (
+        <View style={styles.hintRow}>
+          <Trash2 size={10} color="#374151" strokeWidth={1.5} />
+          <Text style={styles.hintText}>Long-press any transaction to delete</Text>
+        </View>
+      )}
     </View>
   );
 
@@ -203,22 +302,39 @@ export default function DashboardScreen() {
       <FlatList
         style={styles.list}
         contentContainerStyle={styles.listContent}
-        data={expenses}
+        data={filteredExpenses}
         keyExtractor={(item) => item.id}
         renderItem={renderExpense}
         ListHeaderComponent={Header}
         ListEmptyComponent={
           <View style={styles.emptyBox}>
-            <Wallet
-              size={40}
-              color="#475569"
-              strokeWidth={1.5}
-              style={{ marginBottom: 12 }}
-            />
-            <Text style={styles.emptyTitle}>No expenses yet</Text>
-            <Text style={styles.emptySubtitle}>
-              Tap + to add your first expense
-            </Text>
+            {searchQuery.trim() ? (
+              <>
+                <Search
+                  size={40}
+                  color="#475569"
+                  strokeWidth={1.5}
+                  style={{ marginBottom: 12 }}
+                />
+                <Text style={styles.emptyTitle}>No matching expenses</Text>
+                <Text style={styles.emptySubtitle}>
+                  Try a different search term
+                </Text>
+              </>
+            ) : (
+              <>
+                <Wallet
+                  size={40}
+                  color="#475569"
+                  strokeWidth={1.5}
+                  style={{ marginBottom: 12 }}
+                />
+                <Text style={styles.emptyTitle}>No expenses yet</Text>
+                <Text style={styles.emptySubtitle}>
+                  Tap + to add your first expense
+                </Text>
+              </>
+            )}
           </View>
         }
         showsVerticalScrollIndicator={false}
@@ -290,6 +406,48 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
 
+  // ── Search ────────────────────────────────────────────────
+  searchSection: { marginBottom: 4 },
+  searchBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#0C1019",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 2,
+    borderWidth: 0.5,
+    borderColor: "#151C28",
+    marginBottom: 6,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 13,
+    color: "#E2E8F0",
+    paddingVertical: 10,
+  },
+  filterCount: {
+    fontSize: 11,
+    color: "#5A8AC0",
+    fontWeight: "600",
+    marginBottom: 8,
+    marginLeft: 2,
+  },
+
+  // ── Hint ──────────────────────────────────────────────────
+  hintRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginBottom: 10,
+    paddingLeft: 2,
+  },
+  hintText: {
+    fontSize: 11,
+    color: "#374151",
+  },
+
+  // ── Expenses ──────────────────────────────────────────────
   expenseRow: {
     flexDirection: "row",
     alignItems: "center",
